@@ -1,20 +1,18 @@
-const jwt = require('jsonwebtoken');
+const { verify, validRole } = require('./sessionTokens');
 const db = require('../config/db');
-
 async function authenticate(req, res, next) {
+  res.set('Cache-Control', 'no-store');
   const match = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
-  if (!match) return res.status(401).json({ error: 'Please sign in.' });
+  if (!match || match[1].length > 4096) return res.status(401).json({ error: 'Please sign in.' });
   let decoded;
-  try {
-    decoded = jwt.verify(match[1], process.env.JWT_SECRET, { algorithms: ['HS256'] });
-    if (!Number.isSafeInteger(decoded.id) || decoded.id < 1) throw new Error('Invalid token');
-  } catch {
-    return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
-  }
+  try { decoded = verify(match[1]); }
+  catch { return res.status(401).json({ error: 'Your session has expired or is invalid. Please sign in again.' }); }
   try {
     const { rows } = await db.query('SELECT id, name, email, role FROM users WHERE id = $1', [decoded.id]);
-    if (!rows[0]) return res.status(401).json({ error: 'Account no longer exists.' });
-    req.user = rows[0];
+    const user = rows[0];
+    // Do not allow a token from a previous role to gain or retain privileges.
+    if (!user || !validRole(user.role) || user.role !== decoded.role) return res.status(401).json({ error: 'Your session is no longer valid. Please sign in again.' });
+    req.user = user;
     next();
   } catch (error) { next(error); }
 }
