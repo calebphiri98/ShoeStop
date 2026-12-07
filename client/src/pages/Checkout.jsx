@@ -23,7 +23,7 @@ function getCheckoutKey(userId, cart, fallback) {
 }
 const Checkout = () => {
   const { cart, getCartTotal, clearCart, removeFromCart, updateQuantity, itemKey } = useCart();
-  const { user, expireSession } = useAuth();
+  const { user, expireSession, loading: checkingSession } = useAuth();
   const navigate = useNavigate();
   const [shippingAddress, setShippingAddress] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
@@ -40,6 +40,7 @@ const Checkout = () => {
 
   async function handlePlaceOrder(e) {
     e.preventDefault();
+    if (checkingSession) return;
     if (!user) { navigate('/login', { state:{ from:'/checkout' } }); return; }
     if (submission.current || !cart.length) return;
     setErrorMessage('');
@@ -79,15 +80,16 @@ const Checkout = () => {
     {!cart.length ? <section className="co-card ss-co-confirm"><h2 className="co-title">Your bag is empty</h2><p>Find something you love in our collection.</p><Link to="/shop" className="co-button">Shop now</Link></section> : <div className="co-grid ss-co-grid">
       <aside className="co-card ss-co-summary" aria-label="Order summary"><h2 className="co-card-title">Your bag ({itemCount})</h2><p className="co-card-hint">Review quantities before placing your order.</p>{renderItems()}{renderTotals()}</aside>
       <section className="co-card" aria-labelledby="co-delivery-title"><h2 className="co-card-title" id="co-delivery-title">Delivery &amp; payment</h2><p className="co-card-hint">One simple step to complete your order.</p>
-        {!user && <div className="co-alert co-alert--notice"><p>Your bag is saved on this device. Sign in or create an account to place your order.</p><div className="ss-co-account"><Link to="/login" state={{from:'/checkout'}}>Sign in</Link><Link to="/signup" state={{from:'/checkout'}}>Create account</Link></div></div>}
+        {checkingSession && <p role="status">Checking your session…</p>}
+        {!checkingSession && !user && <div className="co-alert co-alert--notice"><p>Your bag is saved on this device. Sign in or create an account to place your order.</p><div className="ss-co-account"><Link to="/login" state={{from:'/checkout'}}>Sign in</Link><Link to="/signup" state={{from:'/checkout'}}>Create account</Link></div></div>}
         {errorMessage && <div className="co-alert co-alert--error" role="alert">{errorMessage}</div>}
-        {user ? <form onSubmit={handlePlaceOrder} className="co-form">
+        {!checkingSession && user ? <form onSubmit={handlePlaceOrder} className="co-form">
           <div className="co-field"><label className="co-label" htmlFor="co-address">Delivery address</label><textarea id="co-address" required minLength={5} maxLength={500} rows={3} autoComplete="street-address" disabled={loading} value={shippingAddress} onChange={e=>setShippingAddress(e.target.value)} className="co-textarea" placeholder="Area, street, house number, city"/></div>
           <div className="co-field"><label className="co-label" htmlFor="co-whatsapp">Phone / WhatsApp number</label><input id="co-whatsapp" type="tel" inputMode="tel" autoComplete="tel" required maxLength={24} disabled={loading} value={whatsappNumber} onChange={e=>setWhatsappNumber(e.target.value)} className="co-input" placeholder="+265 99 123 4567"/><p className="co-help">The shop can use this number to contact you about delivery.</p></div>
           <div className="ss-co-payment"><h3>Payment</h3><p>Place your order online now. You can arrange payment with the shop afterwards.</p><button type="button" className="ss-co-outline" disabled={loading} onClick={()=>setPayNotice(v=>!v)} aria-expanded={payNotice}>Pay now <span className="ss-co-coming">Coming soon</span></button>{payNotice && <p role="status" className="co-help">Online payment is not connected yet. No money will be collected. Use Place order below and contact the shop on WhatsApp if needed.</p>}</div>
           <button type="submit" className="co-button" disabled={loading}>{loading && <span className="co-spinner" aria-hidden="true"/>}{loading ? 'Placing your order…' : 'Place order online'}</button>
           <p className="co-help">Your order is saved immediately after successful submission. WhatsApp is optional for arranging payment and delivery.</p>
-        </form> : <p className="co-help">Account creation takes only a few fields. Your bag will still be here when you return.</p>}
+        </form> : !checkingSession && <p className="co-help">Account creation takes only a few fields. Your bag will still be here when you return.</p>}
       </section>
     </div>}
   </div></main>;
