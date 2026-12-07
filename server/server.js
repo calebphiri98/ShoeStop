@@ -7,11 +7,22 @@ require('dotenv').config();
 
 const app = express();
 const { protectAdmin } = require('./middleware/authMiddleware');
-if (!process.env.NEON_DATABASE_URL || !process.env.JWT_SECRET) throw new Error('Set NEON_DATABASE_URL and JWT_SECRET in server/.env or hosting environment.');
+if (!process.env.NEON_DATABASE_URL || !process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) throw new Error('Set NEON_DATABASE_URL and a strong random JWT_SECRET (at least 32 bytes).');
+app.disable('x-powered-by');
 if (process.env.TRUST_PROXY_HOPS && /^\d+$/.test(process.env.TRUST_PROXY_HOPS)) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 
 // Middleware
-app.use(cors());
+app.use(require('./middleware/securityHeaders'));
+const allowedOrigins = new Set(['https://shoemaster1.vercel.app', ...(process.env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)]);
+if (process.env.NODE_ENV !== 'production') {
+  for (const host of ['localhost', '127.0.0.1']) for (const port of [5173, 4173]) allowedOrigins.add(`http://${host}:${port}`);
+}
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && !allowedOrigins.has(origin)) return res.status(403).json({ error: 'Origin not allowed.' });
+  next();
+});
+app.use(cors({ origin: (origin, cb) => cb(null, Boolean(origin && allowedOrigins.has(origin))), methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Authorization','Content-Type'], maxAge: 600 }));
 app.use(express.json({ limit: '256kb' }));
 
 // ☁️ CLOUDINARY CONFIGURATION
@@ -32,16 +43,15 @@ const storage = new CloudinaryStorage({
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 2 },
   fileFilter: (req, file, cb) => {
-    const filetypes = /jpeg|jpg|png|webp/;
-    const extname = filetypes.test(file.originalname.toLowerCase());
-    const mimetype = filetypes.test(file.mimetype);
+    const extname = /\.(jpe?g|png|webp)$/i.test(file.originalname);
+    const mimetype = ['image/jpeg','image/png','image/webp'].includes(file.mimetype);
 
     if (mimetype && extname) {
       return cb(null, true);
     } else {
-      cb(new Error('Asset upload engine strictly requires image formatting files.'));
+      cb(Object.assign(new Error('Only JPEG, PNG and WebP files are allowed.'), { status: 400 }));
     }
   }
 });
@@ -60,7 +70,7 @@ app.post('/api/products/upload', protectAdmin, upload.single('image'), (req, res
       image_url: generatedUrl
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Image upload could not be completed.' });
   }
 });
 
@@ -69,6 +79,8 @@ app.use('/api/products', require('./routes/productRoutes'));
 app.use('/api/users', require('./routes/userRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));
+
+app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -84,6 +96,7 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
   console.log(`ShoeStop Server running on port ${PORT}`);
 });
+module.exports = app;
