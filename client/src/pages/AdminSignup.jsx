@@ -9,6 +9,7 @@ const AdminSignup = ({ onUserAdded }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('customer');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -21,7 +22,7 @@ const AdminSignup = ({ onUserAdded }) => {
       const response = await fetch(`${API_URL}/api/users/provision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
-        body: JSON.stringify({ name, email, password, role }),
+        body: JSON.stringify({ name, email, password, role, ...(role === 'admin' ? { currentPassword } : {}) }),
       });
 
       const contentType = response.headers.get("content-type");
@@ -42,6 +43,7 @@ const AdminSignup = ({ onUserAdded }) => {
       setEmail('');
       setPassword('');
       setRole('customer');
+      setCurrentPassword('');
 
       if (onUserAdded) onUserAdded();
 
@@ -91,14 +93,14 @@ const AdminSignup = ({ onUserAdded }) => {
 
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-textDark mb-1" htmlFor="admin-password">Password</label>
-          <PasswordField id="admin-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} />
+          <PasswordField id="admin-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={15} />
         </div>
 
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-textDark mb-1">System Scope Role</label>
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value)}
+            onChange={(e) => { setRole(e.target.value); setCurrentPassword(''); }}
             className="w-full border border-gray-300 p-2.5 text-sm focus:outline-none focus:border-primary bg-white font-medium uppercase tracking-wide cursor-pointer"
           >
             <option value="customer">👥 Customer Profile</option>
@@ -106,6 +108,7 @@ const AdminSignup = ({ onUserAdded }) => {
           </select>
         </div>
 
+        {role === 'admin' && <div><label className="block text-xs font-bold uppercase mb-1" htmlFor="current-admin-password">Confirm your administrator password</label><PasswordField id="current-admin-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} autoComplete="current-password" /></div>}
         <button 
           type="submit" 
           className="w-full bg-primary text-secondary py-3 mt-2 font-bold uppercase text-xs tracking-widest hover:bg-black transition-colors duration-200"

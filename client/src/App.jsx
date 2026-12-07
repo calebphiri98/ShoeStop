@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { routeAccess } from './context/routeAccess';
+import AuthPage from './pages/AuthPage';
 import { CartProvider, useCart } from './context/CartContext';
 import Shop from './pages/Shop';
 import Checkout from './pages/Checkout';
@@ -13,11 +15,12 @@ import Signup from './pages/Signup';
 import { whatsappLink } from './config/contact';
 import { CartIcon, UserIcon, ChatIcon, MenuIcon, CloseIcon, ChevronRightIcon } from './components/Icons';
 
-const ProtectedRoute = ({ children, admin = false }) => {
-  const { user } = useAuth();
+const ProtectedRoute = ({ children, role }) => {
+  const { user, loading } = useAuth();
   const location = useLocation();
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  if (admin && user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  const access = routeAccess({ user, loading, requiredRole: role });
+  if (access.kind === 'loading') return <p role="status" className="p-8 text-center">Checking your session…</p>;
+  if (access.kind === 'redirect') return <Navigate to={access.to} state={{ from: location.pathname }} replace />;
   return children;
 };
 
@@ -158,10 +161,12 @@ const AppShell = () => {
               <Checkout />
             }
           />
-          <Route path="/admin" element={<ProtectedRoute admin><AdminDashboard /></ProtectedRoute>} />
-          <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute role="customer"><CustomerDashboard /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
+          <Route path="/admin/login" element={<AuthPage key="admin-login" admin />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="*" element={<main className="p-10 text-center"><h1 className="text-2xl font-bold">Page not found</h1><Link to="/" className="underline">Return to shop</Link></main>} />
         </Routes>
       </div>
       <AnalyticsTracker />
