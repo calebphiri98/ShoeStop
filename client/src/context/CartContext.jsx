@@ -1,37 +1,20 @@
-import React, { createContext, useState, useContext } from 'react';
-
+import React, { createContext, useState, useContext, useEffect } from 'react';
+import { readCart, saveCart, itemKey, addProduct, removeProduct, changeQuantity, cartTotal } from './cartState';
 const CartContext = createContext();
-
+function getSavedCart() { try { return readCart(window.localStorage); } catch { return []; } }
 export const CartProvider = ({ children }) => {
-  const [cart, setCart] = useState([]);
-
-  const addToCart = (product) => {
-    setCart((prevCart) => {
-      const existingItem = prevCart.find((item) => item.id === product.id);
-      if (existingItem) {
-        return prevCart.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-        );
-      }
-      return [...prevCart, { ...product, quantity: 1 }];
-    });
-  };
-
-  const removeFromCart = (id) => {
-    setCart((prevCart) => prevCart.filter((item) => item.id !== id));
-  };
-
-  const clearCart = () => setCart([]);
-
-  const getCartTotal = () => {
-    return cart.reduce((total, item) => total + item.price * item.quantity, 0);
-  };
-
-  return (
-    <CartContext.Provider value={{ cart, addToCart, removeFromCart, clearCart, getCartTotal }}>
-      {children}
-    </CartContext.Provider>
-  );
+  const [cart, setCart] = useState(getSavedCart);
+  useEffect(() => { try { saveCart(window.localStorage, cart); } catch { /* Storage may be blocked. */ } }, [cart]);
+  useEffect(() => {
+    const clear = () => { setCart([]); try { saveCart(window.localStorage,[]); } catch { /* noop */ } };
+    window.addEventListener('shoestop:logout', clear);
+    return () => window.removeEventListener('shoestop:logout', clear);
+  }, []);
+  const addToCart = product => setCart(prev => addProduct(prev,product));
+  const removeFromCart = item => setCart(prev => removeProduct(prev,item));
+  const updateQuantity = (item,quantity) => setCart(prev => changeQuantity(prev,item,quantity));
+  const clearCart = () => { setCart([]); try { saveCart(window.localStorage,[]); } catch { /* noop */ } };
+  const getCartTotal = () => cartTotal(cart);
+  return <CartContext.Provider value={{ cart, addToCart, removeFromCart, updateQuantity, clearCart, getCartTotal, itemKey }}>{children}</CartContext.Provider>;
 };
-
 export const useCart = () => useContext(CartContext);
