@@ -1,256 +1,117 @@
 const db = require('../config/db');
-
-// 1. Create a new order (Checkout)
+const DELIVERY_FEE = 2500;
+const statuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const validId = (n) => Number.isSafeInteger(n) && n > 0;
+const validQty = (n) => Number.isSafeInteger(n) && n > 0 && n <= 100;
+const validAddress = (v) => typeof v === 'string' && v.trim().length >= 5 && v.trim().length <= 500;
+const cleanPhone = (v) => typeof v === 'string' ? v.replace(/[\s()-]/g, '') : '';
+const validPhone = (v) => /^\+?\d{9,15}$/.test(cleanPhone(v));
+const variant = (v) => typeof v === 'string' && v.trim().length <= 100 ? v.trim() || null : null;
+function handleError(res, error) {
+  if (error.status) return res.status(error.status).json({ error: error.message });
+  console.error('Order request failed:', error.code || error.message);
+  res.status(500).json({ error: 'The order could not be processed. Please try again.' });
+}
 exports.createOrder = async (req, res) => {
-  const { userId, totalAmount, shippingAddress, whatsappNumber, cartItems } = req.body;
-
-  if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
-    return res.status(400).json({ error: 'Cannot create an empty order. cartItems array is required.' });
-  }
-
+  const { shippingAddress, whatsappNumber, cartItems, checkoutKey } = req.body || {};
+  if (!validAddress(shippingAddress) || !validPhone(whatsappNumber)) return res.status(400).json({ error: 'Enter a delivery address and a valid phone number.' });
+  if (!Array.isArray(cartItems) || !cartItems.length || cartItems.length > 100 || cartItems.some(i => !i || !validId(i.id) || !validQty(i.quantity))) return res.status(400).json({ error: 'Your cart contains invalid products or quantities.' });
+  if (typeof checkoutKey !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkoutKey)) return res.status(400).json({ error: 'Invalid checkout reference. Reload checkout and try again.' });
   try {
-    await db.query('BEGIN');
-
-    const orderResult = await db.query(
-      'INSERT INTO orders (user_id, total_amount, shipping_address, whatsapp_number) VALUES ($1, $2, $3, $4) RETURNING id',
-      [userId || null, totalAmount, shippingAddress, whatsappNumber]
-    );
-    
-    const orderId = orderResult.rows[0].id;
-
-    for (const item of cartItems) {
-      await db.query(
-        'INSERT INTO order_items (order_id, product_id, quantity, price_at_time, size, color) VALUES ($1, $2, $3, $4, $5, $6)',
-        [orderId, item.id, item.quantity || 1, item.price, item.size || null, item.color || null]
-      );
-    }
-
-    await db.query('COMMIT');
-    res.status(201).json({ message: 'Order created successfully', orderId });
-  } catch (error) {
-    await db.query('ROLLBACK');
-    console.error('Order Creation Error:', error);
-    res.status(500).json({ error: 'Server error creating order' });
-  }
+    const order = await db.transaction(async client => {
+      // One request key per customer; a retry returns the already-created order.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`checkout:${req.user.id}:${checkoutKey}`]);
+      const prior = await client.query('SELECT id,created_at,total_amount,status FROM orders WHERE user_id=$1 AND checkout_key=$2', [req.user.id, checkoutKey]);
+      if (prior.rowCount) return { ...prior.rows[0], replayed: true };
+      const ids = [...new Set(cartItems.map(i => i.id))];
+      const { rows } = await client.query('SELECT id,price,stock_quantity FROM products WHERE id=ANY($1::int[])', [ids]);
+      const products = new Map(rows.map(p => [p.id, p]));
+      const quantities = new Map();
+      let totalCents = DELIVERY_FEE * 100;
+      const items = cartItems.map(i => {
+        const p = products.get(i.id);
+        if (!p) throw fail(409, 'A product in your bag is no longer available. Remove it and try again.');
+        const qty = (quantities.get(i.id) || 0) + i.quantity;
+        quantities.set(i.id, qty);
+        if (p.stock_quantity != null && qty > p.stock_quantity) throw fail(409, 'Requested quantity exceeds available stock. Reduce your quantity and try again.');
+        const cents = Math.round(Number(p.price) * 100);
+        if (!Number.isSafeInteger(cents) || cents < 0) throw fail(409, 'A product has an invalid price. Contact the shop.');
+        totalCents += cents * i.quantity;
+        if (!Number.isSafeInteger(totalCents)) throw fail(400, 'Order total is too large.');
+        return { ...i, price: (cents / 100).toFixed(2) };
+      });
+      const { rows: [created] } = await client.query(`INSERT INTO orders (user_id,total_amount,status,shipping_address,whatsapp_number,checkout_key,created_at)
+        VALUES ($1,$2,'pending',$3,$4,$5,now()) RETURNING id,created_at,total_amount,status`, [req.user.id, (totalCents / 100).toFixed(2), shippingAddress.trim(), cleanPhone(whatsappNumber), checkoutKey]);
+      for (const item of items) await client.query('INSERT INTO order_items (order_id,product_id,quantity,price_at_time,size,color) VALUES ($1,$2,$3,$4,$5,$6)', [created.id,item.id,item.quantity,item.price,variant(item.size),variant(item.color)]);
+      return created;
+    });
+    res.status(order.replayed ? 200 : 201).json({ message: 'Order placed.', orderId: order.id, ...order });
+  } catch (error) { handleError(res, error); }
 };
-
-// 2. Get all orders with nested items
 exports.getAllOrders = async (req, res) => {
   try {
-    const result = await db.query(`
-      SELECT 
-        o.id,
-        o.user_id,
-        o.total_amount,
-        o.status,
-        o.shipping_address,
-        o.whatsapp_number,
-        o.created_at,
-        u.name AS customer_name,
-        COALESCE(
-          json_agg(
-            json_build_object(
-              'item_id', oi.id,
-              'product_id', oi.product_id,
-              'product_name', p.name,
-              'quantity', oi.quantity,
-              'price_at_time', oi.price_at_time,
-              'size', oi.size,
-              'color', oi.color
-            )
-          ) FILTER (WHERE oi.id IS NOT NULL), '[]'
-        ) AS items
-      FROM orders o
-      LEFT JOIN users u ON o.user_id = u.id
-      LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN products p ON oi.product_id = p.id
-      GROUP BY o.id, u.name
-      ORDER BY o.created_at DESC
-    `);
-
-    res.status(200).json(result.rows);
-  } catch (error) {
-    console.error('Error fetching orders:', error);
-    res.status(500).json({ error: 'Server error fetching orders' });
-  }
+    const admin = req.user.role === 'admin';
+    const { rows } = await db.query(`SELECT o.id,o.user_id,o.total_amount,o.status,o.shipping_address,o.whatsapp_number,o.created_at,u.name AS customer_name,
+      COALESCE(json_agg(json_build_object('item_id',oi.id,'product_id',oi.product_id,'product_name',p.name,'product_images',p.images,'quantity',oi.quantity,'price_at_time',oi.price_at_time,'size',oi.size,'color',oi.color) ORDER BY oi.id) FILTER (WHERE oi.id IS NOT NULL),'[]') AS items
+      FROM orders o LEFT JOIN users u ON o.user_id=u.id LEFT JOIN order_items oi ON o.id=oi.order_id LEFT JOIN products p ON oi.product_id=p.id
+      ${admin ? '' : 'WHERE o.user_id=$1'} GROUP BY o.id,u.name ORDER BY o.created_at DESC NULLS LAST,o.id DESC`, admin ? [] : [req.user.id]);
+    res.json(rows);
+  } catch (error) { handleError(res, error); }
 };
-
-// 3. Update Order Details, Status, & Quantities (Polymorphic Handler)
+async function lockOrder(client, req) {
+  const id = Number(req.params.id);
+  if (!validId(id)) throw fail(400, 'Invalid order number.');
+  const { rows } = await client.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [id]);
+  const order = rows[0];
+  if (!order || (req.user.role !== 'admin' && order.user_id !== req.user.id)) throw fail(404, 'Order not found.');
+  return order;
+}
 exports.updateOrder = async (req, res) => {
-  const { id } = req.params; 
-  const { shippingAddress, whatsappNumber, items, status } = req.body; 
-
-  const orderIdParsed = parseInt(id, 10);
-  if (isNaN(orderIdParsed)) {
-    return res.status(400).json({ 
-      error: `Invalid or uninitialized Order ID received in route params. Got: "${id}"` 
-    });
-  }
-
+  const { shippingAddress, whatsappNumber, items, status } = req.body || {};
+  if (status !== undefined) return res.status(400).json({ error: 'Use the administrator status endpoint.' });
+  if ((shippingAddress !== undefined && !validAddress(shippingAddress)) || (whatsappNumber !== undefined && !validPhone(whatsappNumber))) return res.status(400).json({ error: 'Invalid delivery address or phone number.' });
+  if (items !== undefined && (!Array.isArray(items) || items.length > 100 || items.some(i => !i || !validId(i.item_id) || !Number.isSafeInteger(i.quantity) || i.quantity < 0 || i.quantity > 100) || new Set(items.map(i => i.item_id)).size !== items.length)) return res.status(400).json({ error: 'Invalid item quantities.' });
   try {
-    await db.query('BEGIN');
-
-    // --- INTERACTION PATTERN A: Admin Dashboard Status Router Interception ---
-    if (status !== undefined) {
-      const statusCheck = await db.query(
-        'UPDATE orders SET status = $1 WHERE id = $2 RETURNING *',
-        [status, orderIdParsed]
-      );
-
-      if (statusCheck.rows.length === 0) {
-        await db.query('ROLLBACK');
-        return res.status(404).json({ error: 'Order profile targeting not found to update status' });
-      }
-
-      // If ONLY changing status, bypass calculation blocks completely for performance safety
-      if (!items && !shippingAddress && !whatsappNumber) {
-        await db.query('COMMIT');
-        return res.status(200).json({ 
-          message: 'Order tracking state updated successfully.', 
-          order: statusCheck.rows[0] 
-        });
-      }
-    }
-
-    // --- INTERACTION PATTERN B: Shipping Profile details mutations ---
-    if (shippingAddress !== undefined || whatsappNumber !== undefined) {
-      const orderCheck = await db.query(
-        `UPDATE orders 
-         SET shipping_address = COALESCE($1, shipping_address), 
-             whatsapp_number = COALESCE($2, whatsapp_number) 
-         WHERE id = $3 RETURNING id`,
-        [shippingAddress || null, whatsappNumber || null, orderIdParsed]
-      );
-
-      if (orderCheck.rows.length === 0) {
-        await db.query('ROLLBACK');
-        return res.status(404).json({ error: 'Order profile targeting not found' });
-      }
-    }
-
-    // Loop and update nested line-item quantities safely
-    if (items && Array.isArray(items)) {
-      for (const item of items) {
-        const itemIdParsed = parseInt(item.item_id, 10);
-        if (isNaN(itemIdParsed)) {
-          await db.query('ROLLBACK');
-          return res.status(400).json({
-            error: `Invalid or missing item_id inside items array payload. Received: "${item.item_id}"`,
-            offendingItem: item
-          });
+    const result = await db.transaction(async client => {
+      const order = await lockOrder(client, req);
+      if (order.status !== 'pending' && order.status != null) throw fail(409, 'Only pending orders can be edited.');
+      if (items) {
+        for (const item of items) {
+          const changed = await client.query(item.quantity === 0 ? 'DELETE FROM order_items WHERE id=$1 AND order_id=$2' : 'UPDATE order_items SET quantity=$3 WHERE id=$1 AND order_id=$2', item.quantity === 0 ? [item.item_id,order.id] : [item.item_id,order.id,item.quantity]);
+          if (!changed.rowCount) throw fail(400, 'An item does not belong to this order.');
         }
-
-        const qty = parseInt(item.quantity, 10) || 0;
-
-        if (qty <= 0) {
-          await db.query(
-            'DELETE FROM order_items WHERE id = $1 AND order_id = $2',
-            [itemIdParsed, orderIdParsed]
-          );
-        } else {
-          await db.query(
-            'UPDATE order_items SET quantity = $1 WHERE id = $2 AND order_id = $3',
-            [qty, itemIdParsed, orderIdParsed]
-          );
-        }
+        const over = await client.query('SELECT oi.product_id FROM order_items oi JOIN products p ON p.id=oi.product_id WHERE oi.order_id=$1 GROUP BY oi.product_id,p.stock_quantity HAVING SUM(oi.quantity)>p.stock_quantity', [order.id]);
+        if (over.rowCount) throw fail(409, 'Requested quantity exceeds available stock.');
       }
-    }
-
-    // Automatically recalculate total_amount based on remaining items & historical pricing
-    const totalResult = await db.query(
-      'SELECT SUM(quantity * price_at_time) as dynamic_total FROM order_items WHERE order_id = $1',
-      [orderIdParsed]
-    );
-    
-    const baseTotal = parseFloat(totalResult.rows[0].dynamic_total || 0);
-
-    if (baseTotal === 0) {
-      await db.query('DELETE FROM orders WHERE id = $1', [orderIdParsed]);
-      await db.query('COMMIT');
-      return res.status(200).json({ message: 'All items removed. Order cancelled completely.' });
-    }
-
-    // Maintain flat shipping fee logic ($15 flat fee example if items remain)
-    const finalTotal = baseTotal + 15;
-
-    // Save calculated amount back to parent schema
-    const updatedOrderRecord = await db.query(
-      'UPDATE orders SET total_amount = $1 WHERE id = $2 RETURNING *',
-      [finalTotal, orderIdParsed]
-    );
-
-    await db.query('COMMIT');
-
-    res.status(200).json({ 
-      message: 'Items and balance recalculations synchronized.', 
-      order: updatedOrderRecord.rows[0] 
+      const { rows: [summary] } = await client.query('SELECT COUNT(*)::int AS count, COALESCE(SUM(quantity*price_at_time),0) AS subtotal FROM order_items WHERE order_id=$1', [order.id]);
+      if (!summary.count) {
+        // Keep the order reference and cancellation history.
+        await client.query("UPDATE orders SET status='cancelled',total_amount=0 WHERE id=$1", [order.id]);
+        return { message: 'Order cancelled because all items were removed.' };
+      }
+      const { rows: [updated] } = await client.query('UPDATE orders SET shipping_address=COALESCE($1,shipping_address),whatsapp_number=COALESCE($2,whatsapp_number),total_amount=$3::numeric+$4 WHERE id=$5 RETURNING *', [shippingAddress?.trim() || null,whatsappNumber === undefined ? null : cleanPhone(whatsappNumber),summary.subtotal,DELIVERY_FEE,order.id]);
+      return { message: 'Order updated.', order: updated };
     });
-  } catch (error) {
-    await db.query('ROLLBACK');
-    console.error('Error modifying order items:', error);
-    res.status(500).json({ error: 'Server error updating quantity metrics' });
-  }
+    res.json(result);
+  } catch (error) { handleError(res, error); }
 };
-
-// 4. Cancel / Delete Order (Safe Cascade Guarantee)
 exports.deleteOrder = async (req, res) => {
-  const { id } = req.params;
-
   try {
-    await db.query('BEGIN');
-    await db.query('DELETE FROM order_items WHERE order_id = $1', [id]);
-    
-    const result = await db.query('DELETE FROM orders WHERE id = $1 RETURNING *', [id]);
-
-    if (result.rows.length === 0) {
-      await db.query('ROLLBACK');
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    await db.query('COMMIT');
-    res.status(200).json({ message: 'Order cancelled and deleted successfully' });
-  } catch (error) {
-    await db.query('ROLLBACK');
-    console.error('Error deleting order:', error);
-    res.status(500).json({ error: 'Server error cancelling order' });
-  }
-};
-
-// 5. Update Order Status (Explicit Isolation Target - Sanitized)
-exports.updateOrderStatus = async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
-
-  const allowedStatuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
-  
-  // Strip out prefixing '#' formatting structures if they seep into route metrics
-  const cleanId = typeof id === 'string' ? id.replace('#', '') : id;
-  const orderId = parseInt(cleanId, 10);
-
-  if (isNaN(orderId)) {
-    return res.status(400).json({ error: `Invalid order ID value received: "${id}"` });
-  }
-
-  if (!status || !allowedStatuses.includes(status)) {
-    return res.status(400).json({ error: 'Invalid order status', allowedStatuses });
-  }
-
-  try {
-    const result = await db.query(
-      'UPDATE orders SET status = $1 WHERE id = $2 RETURNING *',
-      [status, orderId]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Order profile matrix targeting not found' });
-    }
-
-    return res.status(200).json({
-      message: 'Order status updated successfully',
-      order: result.rows[0]
+    await db.transaction(async client => {
+      const order = await lockOrder(client, req);
+      if (order.status !== 'pending' && order.status != null) throw fail(409, 'Only pending orders can be cancelled here.');
+      await client.query("UPDATE orders SET status='cancelled' WHERE id=$1", [order.id]);
     });
-  } catch (error) {
-    console.error('Status Update Error:', error);
-    return res.status(500).json({ error: 'Server error updating order status' });
-  }
+    res.json({ message: 'Order cancelled.' });
+  } catch (error) { handleError(res, error); }
+};
+exports.updateOrderStatus = async (req, res) => {
+  const id = Number(req.params.id), status = req.body?.status;
+  if (!validId(id) || !statuses.includes(status)) return res.status(400).json({ error: 'Invalid order or status.' });
+  try {
+    const { rows } = await db.query('UPDATE orders SET status=$1 WHERE id=$2 RETURNING *', [status,id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Order not found.' });
+    res.json({ message: 'Order status updated.', order: rows[0] });
+  } catch (error) { handleError(res, error); }
 };

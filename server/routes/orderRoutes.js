@@ -1,14 +1,10 @@
-
-const express = require('express');
-const router = express.Router();
+const router = require('express').Router();
 const orderController = require('../controllers/orderController');
-
+const { authenticate, requireAdmin } = require('../middleware/authMiddleware');
+router.use(authenticate);
 router.post('/', orderController.createOrder);
 router.get('/', orderController.getAllOrders);
 router.put('/:id', orderController.updateOrder);
 router.delete('/:id', orderController.deleteOrder);
-
-// CRITICAL FIX: Ensure this exact sub-path maps directly to updateOrderStatus
-router.patch('/:id/status', orderController.updateOrderStatus); 
-
+router.patch('/:id/status', requireAdmin, orderController.updateOrderStatus);
 module.exports = router;

@@ -3,10 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import Footer from '../components/Footer';
 import API_URL from '../config/api';
+import { formatOrderDate } from '../config/orderFormat';
 import './CustomerDashboard.css';
 
 const CustomerDashboard = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, expireSession } = useAuth();
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -47,6 +48,7 @@ const CustomerDashboard = () => {
       const response = await fetch(`${API_URL}/api/orders`, {
         headers: { 'Authorization': `Bearer ${user.token}` }
       });
+      if (response.status === 401) { expireSession(); return; }
       const data = await handleFetchResponse(response);
       const myOrders = Array.isArray(data) ? data.filter(order => order.user_id === user.id) : [];
       setOrders(myOrders);
@@ -66,14 +68,14 @@ const CustomerDashboard = () => {
   }, [user, navigate, fetchOrders]);
 
   const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm("Are you sure you want to cancel and delete this order completely?")) return;
+    if (!window.confirm("Cancel this pending order?")) return;
     try {
       const response = await fetch(`${API_URL}/api/orders/${orderId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${user.token}` }
       });
       await handleFetchResponse(response);
-      setOrders(orders.filter(order => order.id !== orderId));
+      fetchOrders();
     } catch (err) {
       alert(err.message);
     }
@@ -98,12 +100,6 @@ const CustomerDashboard = () => {
 
   const handleUpdateOrder = async (orderId) => {
     try {
-      console.log("Updating Order payload:", {
-        orderId,
-        shippingAddress: editAddress,
-        whatsappNumber: editWhatsapp,
-        items: editItems
-      });
 
       const response = await fetch(
         `${API_URL}/api/orders/${orderId}`,
@@ -122,7 +118,6 @@ const CustomerDashboard = () => {
       );
 
       const data = await handleFetchResponse(response);
-      console.log("Server Update Sync Complete:", data);
 
       alert(data.message || "Order updated successfully!");
       setEditingOrderId(null);
@@ -168,17 +163,17 @@ const CustomerDashboard = () => {
                 <div className="cd-orders">
                   {orders.map((order) => {
                     const isCurrentEditRow = editingOrderId === order.id;
-                    const statusKey = String(order.status || '').toLowerCase();
+                    const statusKey = String(order.status || 'pending').toLowerCase();
                     return (
                       <article key={order.id} className="cd-order">
                         <div className="cd-order-head">
                           <div>
                             <p className="cd-order-id">Order #{order.id}</p>
-                            <p className="cd-order-date">{new Date(order.created_at).toLocaleDateString()}</p>
+                            <p className="cd-order-date">{formatOrderDate(order.created_at)}</p>
                           </div>
                           <div className="cd-order-side">
                             <span className="cd-order-total">{formatCurrency(Number(order.total_amount))}</span>
-                            <span className={`cd-status cd-status--${statusKey}`}>{order.status}</span>
+                            <span className={`cd-status cd-status--${statusKey}`}>{order.status || 'pending'}</span>
                           </div>
                         </div>
 
@@ -269,12 +264,12 @@ const CustomerDashboard = () => {
                                 <button type="button" onClick={() => setEditingOrderId(null)} className="cd-btn cd-btn--ghost">Cancel</button>
                                 <button type="button" onClick={() => handleUpdateOrder(order.id)} className="cd-btn cd-btn--primary">Save changes</button>
                               </>
-                            ) : (
+                            ) : statusKey === 'pending' ? (
                               <>
                                 <button type="button" onClick={() => startEditing(order)} className="cd-btn cd-btn--ghost">Edit order</button>
                                 <button type="button" onClick={() => handleDeleteOrder(order.id)} className="cd-btn cd-btn--danger">Cancel order</button>
                               </>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       </article>
