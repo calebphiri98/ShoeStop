@@ -5,7 +5,7 @@ import { TruckIcon, ChatIcon, ShieldIcon, ArrowRightIcon } from './Icons';
 
 const trustItems = [
   { Icon: TruckIcon, title: 'Delivery In Malawi', text: 'Fast and reliable' },
-  { Icon: ChatIcon, title: 'Order On WhatsApp', text: 'Quick replies' },
+  { Icon: ChatIcon, title: 'Order Online', text: 'WhatsApp support available' },
   { Icon: ShieldIcon, title: 'Quality Picks', text: 'Carefully selected pairs' },
 ];
 
@@ -36,7 +36,7 @@ const Hero = () => {
 
   const withImages = products.filter((p) => p.images && p.images[0]);
   const slides = withImages.slice(0, 5);
-  const newest = [...withImages].reverse().slice(0, 8);
+  const newest = withImages.slice(0, 8);
   const current = slides[active] || null;
 
   useEffect(() => {
@@ -50,6 +50,7 @@ const Hero = () => {
   const scrollToArrivals = () => {
     const el = document.getElementById('new-arrivals');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
+    else document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const scrollRow = (direction) => {
@@ -62,80 +63,22 @@ const Hero = () => {
     <>
       <section className="bg-white">
         <div className="container mx-auto px-3 sm:px-4 pt-3 md:pt-5">
-          <div className="relative overflow-hidden bg-primary min-h-[540px] md:min-h-[620px] flex items-end">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(212,175,55,0.25),transparent_60%)]"></div>
-
-            {slides.map((product, i) => (
-              <img
-                key={product.id}
-                src={product.images[0]}
-                alt={product.name}
-                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${
-                  i === active ? 'opacity-100' : 'opacity-0'
-                }`}
-              />
-            ))}
-
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/20 md:bg-gradient-to-r md:from-black md:via-black/70 md:to-transparent"></div>
-
-            {slides.length > 1 && (
-              <div className="absolute top-4 right-4 flex gap-1.5 z-10">
-                {slides.map((product, i) => (
-                  <button
-                    key={product.id}
-                    onClick={() => setActive(i)}
-                    aria-label={`Show slide ${i + 1}`}
-                    className={`h-1.5 transition-all duration-300 ${
-                      i === active ? 'w-8 bg-accent' : 'w-4 bg-white/40'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-
-            <div className="relative z-10 w-full p-6 sm:p-10 md:p-14 pb-10 md:pb-14">
-              <div className="max-w-xl">
-                <span className="inline-block text-accent text-[11px] tracking-[0.3em] uppercase font-semibold mb-4">
-                  New season collection
-                </span>
-                <h1 className="font-display text-secondary text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase leading-[1.05] tracking-tight mb-5">
-                  Step into style.
-                  <br />
-                  <span className="text-accent">Dress with confidence.</span>
-                </h1>
-                <p className="text-secondary/80 text-base md:text-lg font-light mb-8 max-w-md">
-                  Premium shoes, fashion bags and trendy apparel for men and women.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <Link
-                    to="/shop"
-                    className="px-8 py-4 bg-accent text-primary text-center text-sm font-bold uppercase tracking-wider hover:bg-hoverAccent transition-colors duration-300"
-                  >
-                    Shop Now
-                  </Link>
-                  <button
-                    onClick={scrollToArrivals}
-                    className="px-8 py-4 bg-transparent border border-secondary/60 text-secondary text-sm font-bold uppercase tracking-wider hover:bg-secondary hover:text-primary transition-colors duration-300"
-                  >
-                    View New Arrivals
-                  </button>
-                </div>
+          <div className="grid md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] bg-[#141414] text-white min-w-0">
+            <div className="flex flex-col justify-center px-6 py-10 sm:px-10 md:px-12 lg:px-16 md:py-16">
+              <span className="text-accent text-[11px] tracking-[0.22em] uppercase font-semibold mb-5">New season collection</span>
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase leading-[1.03] tracking-tight mb-5">Step into style.<br/><span className="text-accent">Dress with confidence.</span></h1>
+              <p className="text-white/75 text-sm md:text-base leading-relaxed mb-8 max-w-sm">Premium shoes, fashion bags and trendy apparel for men and women.</p>
+              <div className="flex flex-wrap gap-3">
+                <Link to="/shop" className="px-6 py-3.5 bg-accent text-primary text-sm font-bold uppercase tracking-wider hover:bg-hoverAccent">Shop Now</Link>
+                <button onClick={scrollToArrivals} className="px-6 py-3.5 border border-white/50 text-white text-sm font-bold uppercase tracking-wider hover:bg-white hover:text-black">New Arrivals</button>
               </div>
             </div>
-
-            {current && (
-              <Link
-                to="/shop"
-                className="hidden md:block absolute bottom-14 right-14 z-10 w-64 bg-white/10 backdrop-blur-md border border-white/20 p-5 hover:bg-white/15 transition-colors"
-              >
-                <p className="text-accent text-[10px] tracking-[0.3em] uppercase font-semibold mb-2">Featured</p>
-                <p className="text-secondary text-sm font-semibold line-clamp-2">{current.name}</p>
-                <div className="flex items-center justify-between mt-3">
-                  <span className="text-secondary font-extrabold">{formatCurrency(current.price)}</span>
-                  <ArrowRightIcon className="w-4 h-4 text-accent" />
-                </div>
-              </Link>
-            )}
+            <div className="relative min-h-[290px] sm:min-h-[380px] md:min-h-[520px] bg-[#e9e6df] overflow-hidden">
+              {slides.map((product,i) => <img key={product.id} src={product.images[0]} alt={i === active ? product.name : ''} aria-hidden={i !== active} className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 motion-reduce:transition-none ${i === active ? 'opacity-100' : 'opacity-0'}`} />)}
+              {!current && <div className="absolute inset-0 grid place-items-center text-gray-600 text-sm">Explore the collection in our shop.</div>}
+              {slides.length > 1 && <div className="absolute top-4 right-4 flex gap-1 bg-black p-2">{slides.map((product,i) => <button key={product.id} onClick={() => setActive(i)} aria-label={`Show slide ${i+1}`} aria-pressed={i===active} className="w-8 h-8 grid place-items-center"><span className={`h-1.5 w-5 ${i===active ? 'bg-accent' : 'bg-white/60'}`}/></button>)}</div>}
+              {current && <Link to="/shop" className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white text-black p-4 border border-gray-200 flex items-center gap-6"><div><p className="text-[10px] uppercase tracking-widest text-gray-600 font-bold">Featured</p><p className="font-semibold text-sm">{current.name}</p><p className="font-bold text-sm mt-1">{formatCurrency(current.price)}</p></div><ArrowRightIcon className="w-5 h-5"/></Link>}
+            </div>
           </div>
         </div>
       </section>
@@ -159,14 +102,6 @@ const Hero = () => {
 
       <section className="bg-white py-10 md:py-14">
         <div className="container mx-auto px-3 sm:px-4">
-          <div className="mb-6">
-            <p className="text-accent text-[10px] md:text-xs font-semibold uppercase tracking-[0.3em] mb-1">
-              Browse
-            </p>
-            <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-wider text-primary">
-              Shop By Category
-            </h2>
-          </div>
           <div className="grid grid-cols-3 gap-2 md:gap-5">
             {categories.map((name) => {
               const match = withImages.find((p) => p.gender && p.gender.toLowerCase() === name.toLowerCase());
@@ -175,8 +110,9 @@ const Hero = () => {
                   key={name}
                   to="/shop"
                   state={{ gender: name }}
-                  className="group relative overflow-hidden bg-primary aspect-[3/4] flex items-end"
+                  className="group overflow-hidden bg-white border border-gray-200 flex flex-col"
                 >
+                  <div className="relative aspect-[3/4] bg-[#f0efec] overflow-hidden">
                   {match && (
                     <img
                       src={match.images[0]}
@@ -185,9 +121,9 @@ const Hero = () => {
                       loading="lazy"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
-                  <div className="relative z-10 p-3 md:p-5 w-full flex items-center justify-between">
-                    <span className="font-display text-secondary text-sm md:text-xl font-extrabold uppercase tracking-wider">
+                  </div>
+                  <div className="p-2.5 md:p-4 w-full flex items-center justify-between gap-1">
+                    <span className="font-display text-primary text-[11px] sm:text-sm md:text-lg font-bold uppercase tracking-wide">
                       {name}
                     </span>
                     <ArrowRightIcon className="hidden sm:block w-5 h-5 text-accent transition-transform duration-300 group-hover:translate-x-1" />

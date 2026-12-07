@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
-import { useAuth } from '../context/AuthContext';
+import useProductImpressions from '../analytics/useProductImpressions';
+import {trackCartAdd,trackWhatsApp} from '../analytics/tracking';
 import API_URL from '../config/api';
 import Footer from '../components/Footer';
 import { whatsappLink } from '../config/contact';
@@ -15,13 +16,15 @@ const Shop = () => {
   const [loading, setLoading] = useState(true);
 
   const { cart, addToCart, clearCart } = useCart();
-  const { user } = useAuth();
   const navigate = useNavigate();
+  const gridRef = useRef(null);
+  useProductImpressions(gridRef,filteredProducts);
 
   useEffect(() => {
     fetch(`${API_URL}/api/products`)
       .then((res) => res.json())
       .then((data) => {
+        if (!Array.isArray(data)) throw new Error('Invalid product response');
         setProducts(data);
         setFilteredProducts(data);
         setLoading(false);
@@ -31,6 +34,10 @@ const Shop = () => {
         setLoading(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (location.state?.gender) setSelectedGender(location.state.gender);
+  }, [location.state]);
 
   useEffect(() => {
     if (selectedGender === 'All') {
@@ -57,13 +64,7 @@ const Shop = () => {
   const totalItemsInCart = cart.reduce((total, item) => total + item.quantity, 0);
   const filterTabs = ['All', 'Men', 'Women', 'Unisex'];
 
-  const handleProceedToCart = () => {
-    if (user && user.token) {
-      navigate('/checkout');
-    } else {
-      navigate('/login');
-    }
-  };
+  const handleProceedToCart = () => navigate('/checkout');
 
   return (
     <div className="flex flex-col min-h-screen justify-between bg-neutralBg/30">
@@ -106,10 +107,11 @@ const Shop = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6">
+          <div ref={gridRef} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6">
             {filteredProducts.map((product) => (
               <div
                 key={product.id}
+                data-analytics-product={product.id}
                 className="group flex flex-col bg-white border border-gray-100 hover:border-accent/40 hover:shadow-lg transition-all duration-300"
               >
                 <div className="relative overflow-hidden bg-neutralBg aspect-[4/5]">
@@ -136,14 +138,17 @@ const Shop = () => {
 
                   <div className="mt-auto pt-3 flex flex-col gap-2">
                     <button
+                      disabled={product.stock_quantity != null && product.stock_quantity < 1}
                       onClick={(e) => {
                         e.stopPropagation();
+                        const existing = cart.find(i => i.id === product.id && (i.size || "") === (product.size || "") && (i.color || "") === (product.color || ""));
+                        if ((existing?.quantity || 0) < Math.min(100,product.stock_quantity ?? 100)) trackCartAdd(product.id);
                         addToCart(product);
                       }}
-                      className="flex items-center justify-center gap-2 w-full bg-primary text-secondary py-2.5 text-[11px] font-bold uppercase tracking-widest hover:bg-accent hover:text-primary active:bg-accent active:text-primary transition-colors duration-150"
+                      className="flex items-center justify-center gap-2 w-full bg-primary text-secondary py-2.5 text-[11px] font-bold uppercase tracking-widest hover:bg-accent hover:text-primary active:bg-accent active:text-primary transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <CartIcon className="w-4 h-4" />
-                      Add To Cart
+                      {product.stock_quantity != null && product.stock_quantity < 1 ? 'Out of stock' : 'Add To Cart'}
                     </button>
                     <a
                       href={whatsappLink(
@@ -151,7 +156,7 @@ const Shop = () => {
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); trackWhatsApp(product.id); }}
                       className="flex items-center justify-center gap-2 w-full border border-success text-success py-2 text-[10px] font-bold uppercase tracking-wider hover:bg-success hover:text-white active:bg-success active:text-white transition-colors duration-150"
                     >
                       <ChatIcon className="w-4 h-4" />
