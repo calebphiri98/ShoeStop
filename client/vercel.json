@@ -1,8 +1,32 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/shop",
+      "destination": "/seo-shop.html"
+    },
+    {
+      "source": "/shop/men",
+      "destination": "/seo-men.html"
+    },
+    {
+      "source": "/shop/women",
+      "destination": "/seo-women.html"
+    },
+    {
+      "source": "/shop/unisex",
+      "destination": "/seo-unisex.html"
+    },
+    {
+      "source": "/product/:id",
+      "destination": "/seo-product.html"
+    },
+    {
+      "source": "/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/seo-private.html"
     }
   ],
   "headers": [
@@ -30,6 +54,61 @@
           "value": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
         }
       ]
+    },
+    {
+      "source": "/admin/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/dashboard/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/login",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/signup",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/checkout",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/seo-private.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
     }
-  ]
+  ],
+  "buildCommand": "npm run build"
 }
