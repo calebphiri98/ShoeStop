@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import PasswordField from '../components/PasswordField';
 import API_URL from '../config/api';
 
 const AdminSignup = ({ onUserAdded }) => {
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -15,9 +18,9 @@ const AdminSignup = ({ onUserAdded }) => {
     setSuccess('');
 
     try {
-      const response = await fetch(`${API_URL}/api/users/register`, {
+      const response = await fetch(`${API_URL}/api/users/provision`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
         body: JSON.stringify({ name, email, password, role }),
       });
 
@@ -87,15 +90,8 @@ const AdminSignup = ({ onUserAdded }) => {
         </div>
 
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-textDark mb-1">Password</label>
-          <input 
-            type="password" 
-            required 
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-gray-300 p-2.5 text-sm focus:outline-none focus:border-primary transition-colors bg-neutralBg/20"
-            placeholder="••••••••"
-          />
+          <label className="block text-xs font-bold uppercase tracking-wider text-textDark mb-1" htmlFor="admin-password">Password</label>
+          <PasswordField id="admin-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} />
         </div>
 
         <div>

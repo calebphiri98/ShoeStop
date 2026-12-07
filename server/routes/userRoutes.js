@@ -1,9 +1,11 @@
-const express = require('express');
-const router = express.Router();
+const router = require('express').Router();
 const userController = require('../controllers/userController');
-
-// Public routes
-router.post('/register', userController.registerUser);
-router.post('/login', userController.loginUser);
-
+const { authenticate, protectAdmin } = require('../middleware/authMiddleware');
+const authThrottle = require('../middleware/authThrottle');
+router.post('/register', authThrottle, userController.registerUser);
+router.post('/login', authThrottle, userController.loginUser);
+router.get('/me', authenticate, userController.me);
+router.post('/provision', protectAdmin, userController.provisionUser);
+router.get('/', protectAdmin, userController.listUsers);
+router.delete('/:id', protectAdmin, userController.deleteUser);
 module.exports = router;
