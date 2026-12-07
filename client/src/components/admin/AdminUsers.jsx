@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import API_URL from '../../config/api';
+import PasswordField from '../PasswordField';
 
 const AdminUsers = ({ customers, user, onRefresh }) => {
   // New User Form State Management
@@ -31,7 +32,7 @@ const AdminUsers = ({ customers, user, onRefresh }) => {
     setFormSuccess('');
 
     try {
-      const response = await fetch(`${API_URL}/api/users/register`, {
+      const response = await fetch(`${API_URL}/api/users/provision`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,15 +91,8 @@ const AdminUsers = ({ customers, user, onRefresh }) => {
             />
           </div>
           <div>
-            <label className="block text-xs font-bold uppercase text-gray-400 mb-1.5">Initial Password</label>
-            <input
-              required
-              type="password"
-              value={newUser.password}
-              onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-              className="w-full border border-gray-300 p-3 rounded-md text-base focus:outline-none focus:border-primary"
-              placeholder="••••••••"
-            />
+            <label className="block text-xs font-bold uppercase text-gray-400 mb-1.5" htmlFor="directory-password">Initial Password</label>
+            <PasswordField id="directory-password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} autoComplete="new-password" minLength={8} />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-gray-400 mb-1.5">Assigned Security Role</label>
