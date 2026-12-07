@@ -8,9 +8,10 @@ import './analytics.css';
 export default function AnalyticsTracker(){
   const {pathname}=useLocation(),{user,loading}=useAuth(),{cart}=useCart();
   const [prefs,setPrefs]=useState(()=>({detailed:getConsent(),basic:basicEnabled()})),[settings,setSettings]=useState(false);
+  const trackingPage = /^\/(?:product\/[^/]+|shop\/(?:men|women|unisex))\/?$/.test(pathname) ? '/shop' : pathname;
   const count=Math.min(10000,cart.reduce((sum,item)=>sum+item.quantity,0));
   const lastPage=useRef(null),lastCart=useRef(null);
-  useEffect(()=>{setTrackingContext({page:pathname,role:user?.role||null,token:user?.token||null,cartCount:count});},[pathname,user?.role,user?.token,count]);
+  useEffect(()=>{setTrackingContext({page:trackingPage,role:user?.role||null,token:user?.token||null,cartCount:count});},[trackingPage,user?.role,user?.token,count]);
   useEffect(()=>{const change=()=>setPrefs({detailed:getConsent(),basic:basicEnabled()});window.addEventListener('shoestop:analytics-consent',change);window.addEventListener('storage',change);return()=>{window.removeEventListener('shoestop:analytics-consent',change);window.removeEventListener('storage',change);};},[]);
   const store=!loading&&user?.role!=='admin'&&!pathname.startsWith('/admin');
   const detailed=store&&prefs.detailed==='yes'&&!privacySignal();

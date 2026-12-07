@@ -5,6 +5,8 @@ import { routeAccess } from './context/routeAccess';
 import AuthPage from './pages/AuthPage';
 import { CartProvider, useCart } from './context/CartContext';
 import Shop from './pages/Shop';
+import ProductDetail from './pages/ProductDetail';
+import RouteSeo from './seo/RouteSeo';
 import Checkout from './pages/Checkout';
 import AdminDashboard from './pages/AdminDashboard';
 import CustomerDashboard from './pages/CustomerDashboard';
@@ -150,11 +152,16 @@ const AppShell = () => {
 
   return (
     <div className="min-h-screen bg-secondary text-textDark font-sans flex flex-col">
+      <RouteSeo />
       {!isBackoffice && <Navbar />}
       <div className="flex-grow">
         <Routes>
           <Route path="/" element={<><Hero /><Shop /></>} />
           <Route path="/shop" element={<Shop />} />
+          <Route path="/shop/men" element={<Shop />} />
+          <Route path="/shop/women" element={<Shop />} />
+          <Route path="/shop/unisex" element={<Shop />} />
+          <Route path="/product/:id" element={<ProductDetail />} />
           <Route
             path="/checkout"
             element={

@@ -1,18 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import useProductImpressions from '../analytics/useProductImpressions';
 import {trackCartAdd,trackWhatsApp} from '../analytics/tracking';
 import API_URL from '../config/api';
 import Footer from '../components/Footer';
+import {applyMetadata,shopMeta,categoryFromPath,categoryPath,productPath} from '../seo/seo';
 import { whatsappLink } from '../config/contact';
 import { CartIcon, ChatIcon, CloseIcon, ArrowRightIcon } from '../components/Icons';
 
 const Shop = () => {
   const location = useLocation();
   const [products, setProducts] = useState([]);
-  const [filteredProducts, setFilteredProducts] = useState([]);
-  const [selectedGender, setSelectedGender] = useState(location.state?.gender || 'All');
+  const selectedGender = categoryFromPath(location.pathname);
+  const isHome = location.pathname === '/';
+  const filteredProducts = useMemo(() => selectedGender === 'All' ? products : products.filter(p => p.gender?.toLowerCase() === selectedGender.toLowerCase()), [selectedGender, products]);
+  const [failed,setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const { cart, addToCart, clearCart } = useCart();
@@ -22,34 +25,22 @@ const Shop = () => {
 
   useEffect(() => {
     fetch(`${API_URL}/api/products`)
-      .then((res) => res.json())
+      .then((res) => { if (!res.ok) throw new Error('Catalogue unavailable'); return res.json(); })
       .then((data) => {
         if (!Array.isArray(data)) throw new Error('Invalid product response');
         setProducts(data);
-        setFilteredProducts(data);
         setLoading(false);
       })
       .catch((err) => {
         console.error('Error fetching products:', err);
+        setFailed(true);
         setLoading(false);
       });
   }, []);
 
   useEffect(() => {
-    if (location.state?.gender) setSelectedGender(location.state.gender);
-  }, [location.state]);
-
-  useEffect(() => {
-    if (selectedGender === 'All') {
-      setFilteredProducts(products);
-    } else {
-      setFilteredProducts(
-        products.filter(
-          (product) => product.gender?.toLowerCase() === selectedGender.toLowerCase()
-        )
-      );
-    }
-  }, [selectedGender, products]);
+    if (!isHome) applyMetadata(shopMeta(selectedGender, !loading && !failed && selectedGender !== 'All' && !products.some(p => p.gender?.toLowerCase() === selectedGender.toLowerCase())));
+  }, [isHome,selectedGender,loading,failed,products]);
 
   const formatCurrency = (priceValue) => {
     return new Intl.NumberFormat('en-MW', {
@@ -74,16 +65,14 @@ const Shop = () => {
             <p className="text-accent text-[10px] md:text-xs font-semibold uppercase tracking-[0.3em] mb-1">
               Curated premium selection
             </p>
-            <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-wider text-primary">
-              {selectedGender === 'All' ? 'All Styles' : selectedGender}
-            </h2>
+            {isHome ? <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-wider text-primary">All Styles</h2> : <h1 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-wider text-primary">{selectedGender === 'All' ? 'Shop shoes & fashion in Malawi' : `${selectedGender} collection`}</h1>}
           </div>
 
           <div className="flex overflow-x-auto pb-1 -mx-3 px-3 gap-2 scrollbar-none md:flex-wrap md:overflow-visible md:pb-0 md:mx-0 md:px-0">
             {filterTabs.map((gender) => (
-              <button
+              <Link
                 key={gender}
-                onClick={() => setSelectedGender(gender)}
+                to={gender === 'All' && isHome ? '/' : categoryPath(gender)}
                 className={`px-5 py-2 text-xs uppercase font-bold tracking-wider transition-all duration-200 border shrink-0 ${
                   selectedGender === gender
                     ? 'bg-primary border-primary text-accent'
@@ -91,7 +80,7 @@ const Shop = () => {
                 }`}
               >
                 {gender}
-              </button>
+              </Link>
             ))}
           </div>
         </div>
@@ -100,6 +89,8 @@ const Shop = () => {
           <div className="flex items-center justify-center py-20">
             <p className="text-gray-500 font-medium tracking-wide animate-pulse text-sm">Loading premium styles...</p>
           </div>
+        ) : failed ? (
+          <p role="alert" className="py-12 text-center">The catalogue is temporarily unavailable. Please refresh and try again.</p>
         ) : filteredProducts.length === 0 ? (
           <div className="text-center py-16 px-4 border border-dashed border-gray-300 bg-white">
             <p className="text-gray-400 font-medium uppercase tracking-wider text-xs">
@@ -114,7 +105,7 @@ const Shop = () => {
                 data-analytics-product={product.id}
                 className="group flex flex-col bg-white border border-gray-100 hover:border-accent/40 hover:shadow-lg transition-all duration-300"
               >
-                <div className="relative overflow-hidden bg-neutralBg aspect-[4/5]">
+                <Link to={productPath(product.id) || '/shop'} aria-label={`View ${product.name}`} className="block relative overflow-hidden bg-neutralBg aspect-[4/5]">
                   <img
                     src={product.images?.[0]}
                     alt={product.name}
@@ -126,11 +117,11 @@ const Shop = () => {
                       {product.gender}
                     </span>
                   )}
-                </div>
+                </Link>
 
                 <div className="flex flex-col flex-grow p-3">
                   <h3 className="text-textDark font-semibold text-xs md:text-sm line-clamp-2 min-h-[2.25rem] leading-snug">
-                    {product.name}
+                    <Link className="hover:underline" to={productPath(product.id) || '/shop'}>{product.name}</Link>
                   </h3>
                   <p className="text-primary font-extrabold text-sm md:text-base mt-2 whitespace-nowrap">
                     {formatCurrency(product.price)}

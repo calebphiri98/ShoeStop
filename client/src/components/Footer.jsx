@@ -22,9 +22,9 @@ const Footer = () => {
           <h4 className="text-xs uppercase tracking-widest font-bold text-accent">Collections</h4>
           <ul className="space-y-2 text-sm text-gray-300">
             <li><Link to="/shop" className="hover:text-accent transition-colors">Shop All</Link></li>
-            <li><Link to="/shop" state={{ gender: 'Men' }} className="hover:text-accent transition-colors">Men</Link></li>
-            <li><Link to="/shop" state={{ gender: 'Women' }} className="hover:text-accent transition-colors">Women</Link></li>
-            <li><Link to="/shop" state={{ gender: 'Unisex' }} className="hover:text-accent transition-colors">Unisex</Link></li>
+            <li><Link to="/shop/men" className="hover:text-accent transition-colors">Men</Link></li>
+            <li><Link to="/shop/women" className="hover:text-accent transition-colors">Women</Link></li>
+            <li><Link to="/shop/unisex" className="hover:text-accent transition-colors">Unisex</Link></li>
           </ul>
         </div>
 

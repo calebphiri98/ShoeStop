@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import API_URL from '../config/api';
+import {productPath,categoryPath} from '../seo/seo';
 import { TruckIcon, ChatIcon, ShieldIcon, ArrowRightIcon } from './Icons';
 
 const trustItems = [
@@ -67,7 +68,7 @@ const Hero = () => {
             <div className="flex flex-col justify-center px-6 py-10 sm:px-10 md:px-12 lg:px-16 md:py-16">
               <span className="text-accent text-[11px] tracking-[0.22em] uppercase font-semibold mb-5">New season collection</span>
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase leading-[1.03] tracking-tight mb-5">Step into style.<br/><span className="text-accent">Dress with confidence.</span></h1>
-              <p className="text-white/75 text-sm md:text-base leading-relaxed mb-8 max-w-sm">Premium shoes, fashion bags and trendy apparel for men and women.</p>
+              <p className="text-white/75 text-sm md:text-base leading-relaxed mb-8 max-w-sm">Premium shoes, fashion bags and trendy apparel for men and women in Malawi.</p>
               <div className="flex flex-wrap gap-3">
                 <Link to="/shop" className="px-6 py-3.5 bg-accent text-primary text-sm font-bold uppercase tracking-wider hover:bg-hoverAccent">Shop Now</Link>
                 <button onClick={scrollToArrivals} className="px-6 py-3.5 border border-white/50 text-white text-sm font-bold uppercase tracking-wider hover:bg-white hover:text-black">New Arrivals</button>
@@ -77,7 +78,7 @@ const Hero = () => {
               {slides.map((product,i) => <img key={product.id} src={product.images[0]} alt={i === active ? product.name : ''} aria-hidden={i !== active} className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 motion-reduce:transition-none ${i === active ? 'opacity-100' : 'opacity-0'}`} />)}
               {!current && <div className="absolute inset-0 grid place-items-center text-gray-600 text-sm">Explore the collection in our shop.</div>}
               {slides.length > 1 && <div className="absolute top-4 right-4 flex gap-1 bg-black p-2">{slides.map((product,i) => <button key={product.id} onClick={() => setActive(i)} aria-label={`Show slide ${i+1}`} aria-pressed={i===active} className="w-8 h-8 grid place-items-center"><span className={`h-1.5 w-5 ${i===active ? 'bg-accent' : 'bg-white/60'}`}/></button>)}</div>}
-              {current && <Link to="/shop" className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white text-black p-4 border border-gray-200 flex items-center gap-6"><div><p className="text-[10px] uppercase tracking-widest text-gray-600 font-bold">Featured</p><p className="font-semibold text-sm">{current.name}</p><p className="font-bold text-sm mt-1">{formatCurrency(current.price)}</p></div><ArrowRightIcon className="w-5 h-5"/></Link>}
+              {current && <Link to={productPath(current.id) || '/shop'} className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white text-black p-4 border border-gray-200 flex items-center gap-6"><div><p className="text-[10px] uppercase tracking-widest text-gray-600 font-bold">Featured</p><p className="font-semibold text-sm">{current.name}</p><p className="font-bold text-sm mt-1">{formatCurrency(current.price)}</p></div><ArrowRightIcon className="w-5 h-5"/></Link>}
             </div>
           </div>
         </div>
@@ -108,8 +109,7 @@ const Hero = () => {
               return (
                 <Link
                   key={name}
-                  to="/shop"
-                  state={{ gender: name }}
+                  to={categoryPath(name)}
                   className="group overflow-hidden bg-white border border-gray-200 flex flex-col"
                 >
                   <div className="relative aspect-[3/4] bg-[#f0efec] overflow-hidden">
@@ -171,7 +171,7 @@ const Hero = () => {
             >
               {newest.map((product) => (
                 <Link
-                  to="/shop"
+                  to={productPath(product.id) || '/shop'}
                   key={product.id}
                   className="group snap-start shrink-0 w-44 md:w-60 bg-white border border-gray-100 hover:border-accent/40 hover:shadow-lg transition-all duration-300"
                 >
