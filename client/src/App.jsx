@@ -7,18 +7,17 @@ import Checkout from './pages/Checkout';
 import AdminDashboard from './pages/AdminDashboard';
 import CustomerDashboard from './pages/CustomerDashboard';
 import Hero from './components/Hero';
+import AnalyticsTracker from './analytics/AnalyticsTracker';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { whatsappLink } from './config/contact';
 import { CartIcon, UserIcon, ChatIcon, MenuIcon, CloseIcon, ChevronRightIcon } from './components/Icons';
 
-const ProtectedRoute = ({ children }) => {
+const ProtectedRoute = ({ children, admin = false }) => {
   const { user } = useAuth();
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
+  const location = useLocation();
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (admin && user.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return children;
 };
 
@@ -81,7 +80,7 @@ const Navbar = () => {
             )}
           </Link>
           <Link
-            to="/login"
+            to={user ? (user.role === 'admin' ? '/admin' : '/dashboard') : '/login'}
             className="hidden md:inline-flex border border-accent text-accent hover:bg-accent hover:text-primary px-4 py-2 text-xs uppercase font-semibold tracking-wider transition-colors"
           >
             {user ? 'My Account' : 'Login / Sign Up'}
@@ -119,7 +118,7 @@ const Navbar = () => {
               </span>
               <ChevronRightIcon className="w-4 h-4 text-accent" />
             </Link>
-            <Link to="/login" className={menuLinkClass('/login')}>
+            <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard') : '/login'} className={menuLinkClass('/login')}>
               <span className="flex items-center gap-2">
                 <UserIcon className="w-4 h-4" />
                 {user ? 'My Account' : 'Login / Sign Up'}
@@ -156,17 +155,16 @@ const AppShell = () => {
           <Route
             path="/checkout"
             element={
-              <ProtectedRoute>
-                <Checkout />
-              </ProtectedRoute>
+              <Checkout />
             }
           />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/dashboard" element={<CustomerDashboard />} />
+          <Route path="/admin" element={<ProtectedRoute admin><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
         </Routes>
       </div>
+      <AnalyticsTracker />
     </div>
   );
 };

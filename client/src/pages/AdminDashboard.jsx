@@ -6,6 +6,7 @@ import API_URL from '../config/api';
 // Subcomponent imports matching layout specifications
 import AdminOverview from '../components/admin/AdminOverview';
 import AdminOrders from '../components/admin/AdminOrders';
+import AdminAnalytics from '../components/admin/AdminAnalytics';
 import AdminProducts from '../components/admin/AdminProducts'; 
 // 🛠️ CHANGED IMPORT: Points to your new, role-selectable user creation panel
 import AdminSignup from './AdminSignup'; 
@@ -142,7 +143,7 @@ const AdminDashboard = () => {
         fixed inset-y-0 left-0 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} 
         md:sticky md:top-0 md:translate-x-0 transition-transform duration-300 ease-in-out
         w-64 bg-primary text-secondary flex flex-col justify-between p-6 shadow-xl z-40 
-        md:flex shrink-0 h-screen
+        md:flex shrink-0 h-screen overflow-y-auto
       `}>
         <div>
           <h1 className="hidden md:block text-2xl font-bold tracking-widest text-accent uppercase mb-10 border-b border-accent/20 pb-4">
@@ -153,13 +154,13 @@ const AdminDashboard = () => {
               onClick={() => { setActiveTab('overview'); setIsMobileMenuOpen(false); }} 
               className={`w-full text-left px-4 py-3 rounded transition-all duration-200 ${activeTab === 'overview' ? 'bg-accent text-primary font-bold' : 'hover:bg-accent/10 hover:text-accent'}`}
             >
-              Grid Stats Overview
+              Overview
             </button>
             <button 
               onClick={() => { setActiveTab('products'); setIsMobileMenuOpen(false); }} 
               className={`w-full text-left px-4 py-3 rounded transition-all duration-200 ${activeTab === 'products' ? 'bg-accent text-primary font-bold' : 'hover:bg-accent/10 hover:text-accent'}`}
             >
-              Products Matrix
+              Products
             </button>
             <button 
               onClick={() => { setActiveTab('orders'); setIsMobileMenuOpen(false); }} 
@@ -172,6 +173,13 @@ const AdminDashboard = () => {
               className={`w-full text-left px-4 py-3 rounded transition-all duration-200 ${activeTab === 'customers' ? 'bg-accent text-primary font-bold' : 'hover:bg-accent/10 hover:text-accent'}`}
             >
               Users ({customers.length})
+            </button>
+            <div className="border-t border-accent/20 pt-3 mt-4 text-[10px] text-gray-400 tracking-widest">VISITOR MONITORING</div>
+            <button
+              onClick={() => { setActiveTab('live'); setIsMobileMenuOpen(false); }}
+              className={`w-full text-left px-4 py-3 rounded transition-all duration-200 ${activeTab === 'live' ? 'bg-accent text-primary font-bold' : 'hover:bg-accent/10 hover:text-accent'}`}
+            >
+              Live visitors
             </button>
           </nav>
         </div>
@@ -189,23 +197,25 @@ const AdminDashboard = () => {
       )}
 
       {/* CORE WORKSPACE ENTRY CONTAINER */}
-      <main className="flex-1 px-3 py-4 sm:p-6 md:p-10 overflow-x-hidden pb-24">
+      <main className="flex-1 min-w-0 px-3 py-4 sm:p-6 md:p-10 overflow-x-hidden pb-24">
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-gray-200">
           <h2 className="text-lg sm:text-2xl md:text-3xl font-bold uppercase tracking-wide text-primary">
             {activeTab === 'overview' && 'Dashboard Overview'}
-            {activeTab === 'products' && 'Product Inventory Catalog'}
-            {activeTab === 'orders' && 'Order Lifecycle Management'}
-            {activeTab === 'customers' && 'Account Provisioning & Users'}
+            {activeTab === 'products' && 'Products'}
+            {activeTab === 'orders' && 'Orders'}
+            {activeTab === 'customers' && 'User accounts'}
+            {activeTab === 'live' && 'Live visitors'}
           </h2>
           <button onClick={logout} className="w-full sm:w-auto bg-primary text-secondary px-4 py-1.5 font-bold uppercase text-xs tracking-wider border border-transparent hover:bg-transparent hover:text-primary hover:border-primary transition-all duration-200 text-center">
-            Secure Logout
+            Sign out
           </button>
         </header>
 
         {loading ? (
-          <p className="text-gray-500 font-medium text-sm p-2">Synchronizing backoffice relational matrices...</p>
+          <p className="text-gray-500 font-medium text-sm p-2">Loading dashboard…</p>
         ) : (
           <div className="w-full">
+            {activeTab === 'live' && <AdminAnalytics token={user.token} mode="live" />}
             {activeTab === 'overview' && (
               <AdminOverview orders={orders} customers={customers} />
             )}
@@ -223,7 +233,7 @@ const AdminDashboard = () => {
                 {/* 🛠️ INTEGRATED REFACTOR SLOT */}
                 <div className="bg-white p-6 shadow-sm border border-gray-100 lg:col-span-1 h-fit rounded">
                   <h3 className="text-md font-bold uppercase tracking-wide text-primary mb-4 border-b border-gray-100 pb-2">
-                    ➕ Register Account
+                    Create account
                   </h3>
                   {/* Passing down fetchDashboardData syncs table entries immediately upon submission */}
                   <AdminSignup onUserAdded={fetchDashboardData} />
@@ -231,7 +241,7 @@ const AdminDashboard = () => {
 
                 <div className="bg-white p-6 shadow-sm border border-gray-100 lg:col-span-2 rounded overflow-hidden">
                   <h3 className="text-md font-bold uppercase tracking-wide text-primary mb-4 border-b border-gray-100 pb-2">
-                    👥 Platform Directory ({customers.length})
+                    User directory ({customers.length})
                   </h3>
                   <div className="overflow-x-auto text-sm">
                     <table className="w-full text-left min-w-[500px]">
@@ -239,7 +249,7 @@ const AdminDashboard = () => {
                         <tr className="border-b border-gray-100 text-gray-400 font-bold uppercase text-xs bg-neutralBg">
                           <th className="p-3">User</th>
                           <th className="p-3">Email</th>
-                          <th className="p-3">Role Scope</th>
+                          <th className="p-3">Role</th>
                           <th className="p-3 text-center">Actions</th>
                         </tr>
                       </thead>
@@ -254,7 +264,7 @@ const AdminDashboard = () => {
                               </span>
                             </td>
                             <td className="p-3 text-center">
-                              {user.email !== c.email ? (
+                              {user.id !== c.id && c.role === 'customer' ? (
                                 <button
                                   onClick={() => handleDeleteUser(c._id || c.id, c.name)}
                                   className="text-xs font-bold uppercase tracking-wider text-red-600 hover:text-red-800 transition-colors px-2 py-1 rounded hover:bg-red-50"
@@ -262,7 +272,7 @@ const AdminDashboard = () => {
                                   🗑️ Delete
                                 </button>
                               ) : (
-                                <span className="text-xs italic text-gray-400 font-medium">Current Session</span>
+                                <span className="text-xs italic text-gray-400 font-medium">{user.id === c.id ? 'Current account' : 'Administrator'}</span>
                               )}
                             </td>
                           </tr>
