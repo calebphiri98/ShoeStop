@@ -96,7 +96,14 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-if (require.main === module) app.listen(PORT, () => {
-  console.log(`ShoeStop Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, (error) => {
+    if (error) {
+      console.error('ShoeStop failed to start:', error.code || error.message);
+      process.exit(1);
+    }
+
+    console.log(`ShoeStop Server running on port ${PORT}`);
+  });
+}
 module.exports = app;
