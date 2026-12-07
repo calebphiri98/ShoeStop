@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CART_KEY, readCart, saveCart, addProduct, removeProduct, changeQuantity, cartTotal } from '../src/context/cartState.js';
+import { formatOrderDate } from '../src/config/orderFormat.js';
+const product = { id:1, name:'Sandals', price:'33000', stock_quantity:3 };
+const storage = () => { const m = new Map();return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}; };
+test('cart survives a reload with the same browser storage, including signup/login storage writes',()=>{const s=storage();let cart=addProduct([],product);cart=addProduct(cart,product);saveCart(s,cart);s.setItem('user',JSON.stringify({id:7,token:'test'}));assert.deepEqual(readCart(s),cart);assert.equal(cartTotal(readCart(s)),66000);});
+test('clearing a successful cart persists an empty bag',()=>{const s=storage();saveCart(s,addProduct([],product));saveCart(s,[]);assert.deepEqual(readCart(s),[]);});
+test('variants remain independent, quantities respect stock, and removal targets one variant',()=>{const a={...product,size:'40'}, b={...product,size:'41'};let cart=addProduct(addProduct([],a),b);cart=changeQuantity(cart,a,99);assert.equal(cart[0].quantity,3);assert.equal(cart[1].quantity,1);assert.deepEqual(removeProduct(cart,a),[{...b,quantity:1}]);});
+test('out-of-stock products cannot be added and corrupted storage does not crash',()=>{const s=storage();s.setItem(CART_KEY,'invalid JSON');assert.deepEqual(readCart(s),[]);assert.deepEqual(addProduct([],{...product,stock_quantity:0}),[]);});
+test('order date includes seconds and converts UTC to Malawi CAT',()=>{const text=formatOrderDate('2026-12-07T20:30:15Z');assert.match(text,/07 Dec 2026/);assert.match(text,/22:30:15 CAT/);assert.equal(formatOrderDate(null),'Date unavailable');});

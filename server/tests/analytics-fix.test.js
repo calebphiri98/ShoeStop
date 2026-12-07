@@ -1,0 +1,16 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const calls=[];let fail=false;
+const dbPath=require.resolve('../config/db');
+require.cache[dbPath]={id:dbPath,filename:dbPath,loaded:true,exports:{query:async(sql,args)=>{calls.push({sql,args});if(fail&&sql.includes('WITH dates'))throw Object.assign(new Error('simulated SQL failure'),{code:'XX000'});return {rows:[{count:1,visitors:1,orders:1}],rowCount:1};}}};
+const {validateBasic,collectBasic,basicReport}=require('../controllers/aggregateAnalytics');
+const {report}=require('../controllers/analyticsController');
+const payload=()=>({source:'WhatsApp',device:'Mobile',events:[{type:'page_view'},{type:'product_view',productId:1}]});
+const req=(body,headers={},user)=>({body,user,query:{days:'7'},get:k=>headers[k]});
+const response=()=>({code:200,status(n){this.code=n;return this;},end(){return this;},set(){return this;},json(body){this.body=body;return this;}});
+test('basic validates and strips identifiers and private data',()=>{const p=payload();p.visitorId='private';p.events[0].email='private';assert.deepEqual(validateBasic(p),{source:'WhatsApp',device:'Mobile',events:[{event_type:'page_view',product_id:0},{event_type:'product_view',product_id:1}]});});
+test('basic rejects bad types, source and product ids',()=>{for(const e of [{type:'order_placed'},{type:'product_view',productId:0},{type:'cart_add',productId:'1'}])assert.equal(validateBasic({...payload(),events:[e]}),null);assert.equal(validateBasic({...payload(),source:'secret'}),null);});
+test('basic ignores administrator, bot and privacy signals',async()=>{calls.length=0;for(const r of [req(payload(),{}, {role:'admin'}),req(payload(),{'user-agent':'Googlebot'}),req(payload(),{'sec-gpc':'1'}),req(payload(),{dnt:'1'})]){const res=response();await collectBasic(r,res);assert.equal(res.code,204);}assert.equal(calls.length,0);});
+test('basic writes only aggregate counts without identity or order details',async()=>{calls.length=0;const res=response();await collectBasic(req(payload()),res);assert.equal(res.code,204);assert.equal(calls.length,1);assert.match(calls[0].sql,/ON CONFLICT/);assert.match(calls[0].sql,/analytics_hourly_counts/);assert.equal(calls[0].args.length,3);assert.ok(!calls[0].args[0].includes('visitor'));});
+test('basic report returns six metric sections with validated period',async()=>{calls.length=0;const res=response();await basicReport(req(null),res);assert.equal(res.body.days,7);assert.equal(calls.length,6);assert.ok(res.body.products);assert.ok(calls.every(c=>c.args[0]===7));});
+test('one failing detailed query does not hide other reports or fabricate numbers',async()=>{calls.length=0;fail=true;try{const res=response();await report(req(null),res);assert.equal(res.code,200);assert.deepEqual(res.body.failures,['traffic']);assert.deepEqual(res.body.traffic,[]);assert.equal(res.body.summary.visitors,1);assert.equal(res.body.sales[0].orders,1);assert.equal(calls.length,11);}finally{fail=false;}});
